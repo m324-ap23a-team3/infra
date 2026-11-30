@@ -56,7 +56,7 @@ services:
       - ms2-db-daten:/var/lib/mysql
 
   ms2:
-    image: ghcr.io/m324-ap23a-team3/ms2:106a9e33fe4fb50253f362648e50bf1eafa60c12
+    image: ghcr.io/m324-ap23a-team3/ms2:v1.0.0
     restart: unless-stopped
     depends_on:
       ms2-db:
