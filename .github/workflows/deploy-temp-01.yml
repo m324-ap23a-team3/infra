@@ -29,7 +29,7 @@ jobs:
       - name: Smoke Test
         run: |
           host=$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}')
-          for port in 8081 8082; do
-            curl -fsS --retry 30 --retry-delay 2 --retry-all-errors "http://$host:$port/health" && echo
+          for app in ms1 ms2; do
+            curl -fsS --retry 30 --retry-delay 2 --retry-all-errors "http://$host/$app/health" && echo
           done
       - run: docker image prune -af

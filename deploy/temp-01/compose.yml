@@ -42,8 +42,6 @@ services:
     environment:
       <<: *api-env
       ConnectionStrings__Ms1Db: Server=ms1-db;Port=3306;Database=ms1;User=ms1;Password=${MS1_DB_PASSWORT}
-    ports:
-      - "8081:8080"
 
   ms2-db:
     <<: *db
@@ -64,8 +62,29 @@ services:
     environment:
       <<: *api-env
       ConnectionStrings__Ms2Db: Server=ms2-db;Port=3306;Database=ms2;User=ms2;Password=${MS2_DB_PASSWORT}
+
+  # Einziger Eingang auf Port 80 (Tunnel https://m324.opten.beer): /ms1/... -> MS1, /ms2/... -> MS2
+  # Der Docker-DNS (resolver) wird bei jeder Anfrage gefragt, damit ein neu gestarteter Dienst gefunden wird.
+  proxy:
+    image: nginx:1.31.10-alpine
+    restart: unless-stopped
+    depends_on: [ms1, ms2]
     ports:
-      - "8082:8080"
+      - "80:80"
+    environment:
+      NGINX_CONF: |
+        server {
+          listen 80;
+          resolver 127.0.0.11 valid=10s;
+          location ~ ^/(ms[12])(/.*)$$ {
+            proxy_pass http://$$1:8080$$2$$is_args$$args;
+          }
+          location / {
+            default_type text/plain;
+            return 200 "M324 Team 3: /ms1/health, /ms2/health, /ms1/openapi/v1.json, /ms2/openapi/v1.json\n";
+          }
+        }
+    command: sh -c 'printf "%s" "$$NGINX_CONF" > /etc/nginx/conf.d/default.conf && exec nginx -g "daemon off;"'
 
 volumes:
   ms1-db-daten:
