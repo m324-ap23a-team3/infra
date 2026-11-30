@@ -1,0 +1,72 @@
+# Deployment auf temp-01: MS1, MS2 und je eine MariaDB.
+# Wird vom Workflow .github/workflows/deploy-temp-01.yml gestartet. Die Tags setzt der Workflow
+# release-pr.yml nach jedem Release von ms1/ms2 (PR, danach Merge = Deploy).
+# Die VM hat nur 1 GB RAM: MariaDB mit kleinem Buffer Pool, .NET mit Workstation-GC.
+name: temp-01
+
+x-db: &db
+  image: mariadb:11.4
+  restart: unless-stopped
+  command:
+    - --innodb-buffer-pool-size=16M
+    - --performance-schema=OFF
+    - --max-connections=30
+  healthcheck:
+    test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+    interval: 5s
+    timeout: 5s
+    retries: 30
+
+x-api-env: &api-env
+  Datenbank__MigrationBeimStart: "true"
+  DOTNET_gcServer: "0"
+  DOTNET_GCHeapHardLimit: "0xC000000" # 192 MB
+
+services:
+  ms1-db:
+    <<: *db
+    environment:
+      MARIADB_DATABASE: ms1
+      MARIADB_USER: ms1
+      MARIADB_PASSWORD: ${MS1_DB_PASSWORT:?MS1_DB_PASSWORT fehlt}
+      MARIADB_ROOT_PASSWORD: ${MS1_DB_ROOT_PASSWORT:?MS1_DB_ROOT_PASSWORT fehlt}
+    volumes:
+      - ms1-db-daten:/var/lib/mysql
+
+  ms1:
+    image: ghcr.io/m324-ap23a-team3/ms1:2312f4ae02c860849cd1f798e9078ff30a75c8eb
+    restart: unless-stopped
+    depends_on:
+      ms1-db:
+        condition: service_healthy
+    environment:
+      <<: *api-env
+      ConnectionStrings__Ms1Db: Server=ms1-db;Port=3306;Database=ms1;User=ms1;Password=${MS1_DB_PASSWORT}
+    ports:
+      - "8081:8080"
+
+  ms2-db:
+    <<: *db
+    environment:
+      MARIADB_DATABASE: ms2
+      MARIADB_USER: ms2
+      MARIADB_PASSWORD: ${MS2_DB_PASSWORT:?MS2_DB_PASSWORT fehlt}
+      MARIADB_ROOT_PASSWORD: ${MS2_DB_ROOT_PASSWORT:?MS2_DB_ROOT_PASSWORT fehlt}
+    volumes:
+      - ms2-db-daten:/var/lib/mysql
+
+  ms2:
+    image: ghcr.io/m324-ap23a-team3/ms2:106a9e33fe4fb50253f362648e50bf1eafa60c12
+    restart: unless-stopped
+    depends_on:
+      ms2-db:
+        condition: service_healthy
+    environment:
+      <<: *api-env
+      ConnectionStrings__Ms2Db: Server=ms2-db;Port=3306;Database=ms2;User=ms2;Password=${MS2_DB_PASSWORT}
+    ports:
+      - "8082:8080"
+
+volumes:
+  ms1-db-daten:
+  ms2-db-daten:
