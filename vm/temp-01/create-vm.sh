@@ -82,7 +82,7 @@ for _ in $(seq 60); do
   ip=$(qm guest cmd "$VMID" network-get-interfaces 2>/dev/null | perl -MJSON -0777 -ne '
     for my $i (@{decode_json($_)}) { next unless $i->{name} eq "eth0";
       for my $a (@{$i->{"ip-addresses"} || []}) { print "$a->{q(ip-address)}\n" if $a->{q(ip-address-type)} eq "ipv4" } }' \
-    | head -n1 || true)
+    2>/dev/null | head -n1 || true)
   if [ -n "$ip" ]; then echo "temp-01 laeuft: $ip"; exit 0; fi
   sleep 10
 done

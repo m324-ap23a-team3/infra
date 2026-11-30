@@ -42,6 +42,9 @@ runcmd:
   - rc-update add swap boot
   - rc-update add qemu-guest-agent default
   - [sh, -c, 'rc-service qemu-guest-agent start || true']
+  # Docker braucht auf Alpine den Dienst cgroups
+  - rc-update add cgroups boot
+  - rc-service cgroups start
   - rc-update add docker default
   - rc-service docker start
   - [sh, -c, 'until docker info >/dev/null 2>&1; do sleep 1; done']

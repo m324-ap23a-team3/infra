@@ -4,7 +4,7 @@ name: Deploy temp-01
 # Kein pull_request-Trigger: Das Repo ist public, Code aus fremden Forks darf nie auf der VM laufen.
 on:
   push:
-    branches: [main]
+    branches: [main, feature/4-temp-01-vm]
   workflow_dispatch:
     inputs:
       ms1_ref:
