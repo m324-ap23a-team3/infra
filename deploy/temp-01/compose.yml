@@ -1,0 +1,72 @@
+# Deployment auf temp-01: MS1, MS2 und je eine MariaDB.
+# Wird vom Workflow .github/workflows/deploy-temp-01.yml gestartet. Die Images baut der Runner
+# auf der VM selbst, der Tag ist der Commit-SHA von ms1 bzw. ms2.
+# Die VM hat nur 1 GB RAM: MariaDB mit kleinem Buffer Pool, .NET mit Workstation-GC.
+name: temp-01
+
+x-db: &db
+  image: mariadb:11.4
+  restart: unless-stopped
+  command:
+    - --innodb-buffer-pool-size=16M
+    - --performance-schema=OFF
+    - --max-connections=30
+  healthcheck:
+    test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+    interval: 5s
+    timeout: 5s
+    retries: 30
+
+x-api-env: &api-env
+  Datenbank__MigrationBeimStart: "true"
+  DOTNET_gcServer: "0"
+  DOTNET_GCHeapHardLimit: "0xC000000" # 192 MB
+
+services:
+  ms1-db:
+    <<: *db
+    environment:
+      MARIADB_DATABASE: ms1
+      MARIADB_USER: ms1
+      MARIADB_PASSWORD: ${MS1_DB_PASSWORT:?MS1_DB_PASSWORT fehlt}
+      MARIADB_ROOT_PASSWORD: ${MS1_DB_ROOT_PASSWORT:?MS1_DB_ROOT_PASSWORT fehlt}
+    volumes:
+      - ms1-db-daten:/var/lib/mysql
+
+  ms1:
+    image: ms1:${MS1_TAG:?MS1_TAG fehlt}
+    restart: unless-stopped
+    depends_on:
+      ms1-db:
+        condition: service_healthy
+    environment:
+      <<: *api-env
+      ConnectionStrings__Ms1Db: Server=ms1-db;Port=3306;Database=ms1;User=ms1;Password=${MS1_DB_PASSWORT}
+    ports:
+      - "8081:8080"
+
+  ms2-db:
+    <<: *db
+    environment:
+      MARIADB_DATABASE: ms2
+      MARIADB_USER: ms2
+      MARIADB_PASSWORD: ${MS2_DB_PASSWORT:?MS2_DB_PASSWORT fehlt}
+      MARIADB_ROOT_PASSWORD: ${MS2_DB_ROOT_PASSWORT:?MS2_DB_ROOT_PASSWORT fehlt}
+    volumes:
+      - ms2-db-daten:/var/lib/mysql
+
+  ms2:
+    image: ms2:${MS2_TAG:?MS2_TAG fehlt}
+    restart: unless-stopped
+    depends_on:
+      ms2-db:
+        condition: service_healthy
+    environment:
+      <<: *api-env
+      ConnectionStrings__Ms2Db: Server=ms2-db;Port=3306;Database=ms2;User=ms2;Password=${MS2_DB_PASSWORT}
+    ports:
+      - "8082:8080"
+
+volumes:
+  ms1-db-daten:
+  ms2-db-daten:
