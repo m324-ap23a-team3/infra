@@ -1,6 +1,6 @@
 # Deployment auf temp-01: MS1, MS2 und je eine MariaDB.
-# Wird vom Workflow .github/workflows/deploy-temp-01.yml gestartet. Die Images baut der Runner
-# auf der VM selbst, der Tag ist der Commit-SHA von ms1 bzw. ms2.
+# Wird vom Workflow .github/workflows/deploy-temp-01.yml gestartet. Die Tags setzt der Workflow
+# release-pr.yml nach jedem Release von ms1/ms2 (PR, danach Merge = Deploy).
 # Die VM hat nur 1 GB RAM: MariaDB mit kleinem Buffer Pool, .NET mit Workstation-GC.
 name: temp-01
 
@@ -34,7 +34,7 @@ services:
       - ms1-db-daten:/var/lib/mysql
 
   ms1:
-    image: ms1:${MS1_TAG:?MS1_TAG fehlt}
+    image: ghcr.io/m324-ap23a-team3/ms1:2312f4ae02c860849cd1f798e9078ff30a75c8eb
     restart: unless-stopped
     depends_on:
       ms1-db:
@@ -56,7 +56,7 @@ services:
       - ms2-db-daten:/var/lib/mysql
 
   ms2:
-    image: ms2:${MS2_TAG:?MS2_TAG fehlt}
+    image: ghcr.io/m324-ap23a-team3/ms2:106a9e33fe4fb50253f362648e50bf1eafa60c12
     restart: unless-stopped
     depends_on:
       ms2-db:

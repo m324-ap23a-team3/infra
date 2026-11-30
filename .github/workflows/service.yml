@@ -1,0 +1,53 @@
+name: Service
+
+# Template für ms1 und ms2 (Aufruf: siehe docs/release.md).
+# Pull Request: Tests. Push auf main: Tests, Release vX.Y.Z, Image ghcr.io/<repo>:vX.Y.Z,
+# danach PR mit dem neuen Tag in infra (Workflow release-pr.yml).
+on:
+  workflow_call:
+    secrets:
+      INFRA_DISPATCH_TOKEN:
+        required: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet test -c Release
+
+  release:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v5
+      # Patch-Version hochzählen: v1.0.4 -> v1.0.5. Minor/Major: Release mit höherer Version von Hand anlegen.
+      - name: Version
+        run: |
+          last=$(gh release list -L 1 --json tagName -q '.[0].tagName')
+          IFS=. read -r major minor patch <<< "${last:-v1.0.-1}"
+          echo "VERSION=$major.$minor.$((patch + 1))" >> "$GITHUB_ENV"
+      - name: Image
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker build -t "$IMAGE:$VERSION" .
+          docker push "$IMAGE:$VERSION"
+      - run: gh release create "$VERSION" --target "$GITHUB_SHA" --generate-notes
+      - name: PR in infra
+        env:
+          GH_TOKEN: ${{ secrets.INFRA_DISPATCH_TOKEN }}
+        run: |
+          gh api repos/${{ github.repository_owner }}/infra/dispatches -f event_type=release \
+            -f "client_payload[app]=${{ github.event.repository.name }}" -f "client_payload[version]=$VERSION"

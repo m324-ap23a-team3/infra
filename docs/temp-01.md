@@ -14,28 +14,34 @@ Testumgebung für [infra#4](https://github.com/m324-ap23a-team3/infra/issues/4) 
 
 ```mermaid
 flowchart LR
-    P[Push auf main in infra<br/>oder manueller Start] --> R[Runner temp-01]
-    R --> C[checkout infra, ms1, ms2]
-    C --> B[docker build<br/>ms1:SHA, ms2:SHA]
-    B --> U[docker compose up --wait]
-    U --> S[Smoke Test /health]
+    M[Push auf main<br/>ms1 oder ms2] --> T[Template service.yml<br/>Test, Release vX.Y.Z,<br/>Image ghcr.io]
+    T -->|repository_dispatch| P[release-pr.yml<br/>PR in infra mit neuem Tag]
+    P -->|Merge| D[deploy-temp-01.yml<br/>auf Runner temp-01]
+    D --> S[Smoke Test /health]
 ```
 
-- Workflow: [`.github/workflows/deploy-temp-01.yml`](../.github/workflows/deploy-temp-01.yml)
-- Compose: [`deploy/temp-01/compose.yml`](../deploy/temp-01/compose.yml)
-- Die Images baut der Runner auf der VM selbst. Der Tag ist der Commit-SHA von ms1 bzw. ms2, alte Tags werden nach dem Deploy gelöscht.
-- Andere Stände deployen: Actions → «Deploy temp-01» → «Run workflow», dort `ms1_ref` und `ms2_ref` setzen.
-- Kein `pull_request`-Trigger: Das Repo ist public, Code aus Forks darf nie auf dem Self-hosted Runner laufen.
+| Datei | Aufgabe |
+|---|---|
+| [`.github/workflows/service.yml`](../.github/workflows/service.yml) | Template für ms1 und ms2: Tests bei jedem PR. Bei Push auf `main` zusätzlich Release (Patch +1, erste Version `v1.0.0`), Image `ghcr.io/m324-ap23a-team3/<app>:vX.Y.Z`, Dispatch an infra |
+| [`.github/workflows/release-pr.yml`](../.github/workflows/release-pr.yml) | Setzt den neuen Tag in der Compose-Datei, ein PR pro App (Branch `release/<app>`, wird bei weiteren Releases aktualisiert) |
+| [`.github/workflows/deploy-temp-01.yml`](../.github/workflows/deploy-temp-01.yml) | Bei Push auf `main` (Merge eines Release-PR) oder von Hand: `docker compose up`, Smoke Test |
+| [`deploy/temp-01/compose.yml`](../deploy/temp-01/compose.yml) | Fixe Image-Tags, die auf temp-01 laufen |
+
+- Aufruf in ms1 und ms2 (`.github/workflows/ci.yml`): `uses: m324-ap23a-team3/infra/.github/workflows/service.yml@main`, Pflicht-Check im Branch-Schutz heisst dadurch `ci / test`.
+- Minor- oder Major-Version: Release mit höherer Version (z. B. `v1.1.0`) von Hand in ms1/ms2 anlegen, danach zählt der Template-Workflow von dort weiter.
+- Rollback: Release-PR reverten, der Merge deployt den alten Tag.
+- Die Pakete `ms1` und `ms2` auf ghcr.io sind public, der Runner zieht ohne Login.
+- Kein `pull_request`-Trigger auf dem Self-hosted Runner: Das Repo ist public, Code aus Forks darf dort nie laufen.
 
 ## Secrets
 
-Environment `temp-01` im Repo `infra` (Settings → Environments), nichts davon steht im Repo:
+Nichts davon steht im Repo.
 
-| Secret | Zweck |
-|---|---|
-| `MS1_DB_PASSWORT`, `MS1_DB_ROOT_PASSWORT` | MariaDB von MS1 |
-| `MS2_DB_PASSWORT`, `MS2_DB_ROOT_PASSWORT` | MariaDB von MS2 |
-
+| Secret | Wo | Zweck |
+|---|---|---|
+| `INFRA_DISPATCH_TOKEN` | Org-Secret, nur für ms1 und ms2 | Fine-grained PAT, nur Repo `infra`, Recht *Contents: Read and write*. Löst `release-pr.yml` aus |
+| `MS1_DB_PASSWORT`, `MS1_DB_ROOT_PASSWORT` | Environment `temp-01` in infra | MariaDB von MS1 |
+| `MS2_DB_PASSWORT`, `MS2_DB_ROOT_PASSWORT` | Environment `temp-01` in infra | MariaDB von MS2 |
 Die Passwörter gelten ab dem ersten Start der DB. Später ändern heisst: Volume löschen (`docker volume rm temp-01_ms1-db-daten`) oder Passwort in MariaDB selbst ändern.
 
 ## VM neu aufsetzen

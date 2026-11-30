@@ -1,31 +1,22 @@
 name: Deploy temp-01
 
-# Baut ms1 und ms2 auf dem Self-hosted Runner der VM temp-01 und startet sie dort mit Docker Compose.
-# Kein pull_request-Trigger: Das Repo ist public, Code aus fremden Forks darf nie auf der VM laufen.
+# Startet die Images mit den fixen Tags aus deploy/temp-01/compose.yml auf der VM temp-01.
+# Kein pull_request-Trigger: Das Repo ist public, Code aus Forks darf nie auf dem Self-hosted Runner laufen.
 on:
   push:
     branches: [main]
+    paths: [deploy/temp-01/**, .github/workflows/deploy-temp-01.yml]
   workflow_dispatch:
-    inputs:
-      ms1_ref:
-        description: Branch, Tag oder Commit von ms1
-        default: main
-      ms2_ref:
-        description: Branch, Tag oder Commit von ms2
-        default: main
 
 permissions:
   contents: read
 
-concurrency:
-  group: deploy-temp-01
-  cancel-in-progress: false
+concurrency: deploy-temp-01
 
 jobs:
   deploy:
     runs-on: [self-hosted, temp-01]
     environment: temp-01
-    timeout-minutes: 30
     env:
       COMPOSE_FILE: deploy/temp-01/compose.yml
       MS1_DB_PASSWORT: ${{ secrets.MS1_DB_PASSWORT }}
@@ -34,63 +25,11 @@ jobs:
       MS2_DB_ROOT_PASSWORT: ${{ secrets.MS2_DB_ROOT_PASSWORT }}
     steps:
       - uses: actions/checkout@v5
-
-      - uses: actions/checkout@v5
-        with:
-          repository: m324-ap23a-team3/ms1
-          ref: ${{ inputs.ms1_ref || 'main' }}
-          path: build/ms1
-
-      - uses: actions/checkout@v5
-        with:
-          repository: m324-ap23a-team3/ms2
-          ref: ${{ inputs.ms2_ref || 'main' }}
-          path: build/ms2
-
-      # Nacheinander bauen, die VM hat nur 1 GB RAM
-      - name: Images bauen
-        run: |
-          MS1_TAG=$(git -C build/ms1 rev-parse HEAD)
-          MS2_TAG=$(git -C build/ms2 rev-parse HEAD)
-          echo "MS1_TAG=$MS1_TAG" >> "$GITHUB_ENV"
-          echo "MS2_TAG=$MS2_TAG" >> "$GITHUB_ENV"
-          docker build -t "ms1:$MS1_TAG" build/ms1
-          docker build -t "ms2:$MS2_TAG" build/ms2
-
-      - name: Starten
-        run: docker compose up -d --remove-orphans --wait --wait-timeout 300
-
+      - run: docker compose up -d --pull missing --remove-orphans --wait --wait-timeout 300
       - name: Smoke Test
         run: |
           host=$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}')
           for port in 8081 8082; do
-            for i in $(seq 30); do
-              curl -fsS "http://$host:$port/health" && echo && continue 2
-              sleep 2
-            done
-            echo "::error::Health-Check auf Port $port fehlgeschlagen"
-            docker compose logs --tail 50
-            exit 1
+            curl -fsS --retry 30 --retry-delay 2 --retry-all-errors "http://$host:$port/health" && echo
           done
-
-      - name: Zusammenfassung
-        run: |
-          {
-            echo "### temp-01"
-            echo "| Dienst | Image | Port |"
-            echo "|---|---|---|"
-            echo "| ms1 | \`ms1:$MS1_TAG\` | 8081 |"
-            echo "| ms2 | \`ms2:$MS2_TAG\` | 8082 |"
-          } >> "$GITHUB_STEP_SUMMARY"
-          docker compose ps
-
-      # Alte Images entfernen, sonst laeuft die 16-GB-Disk voll
-      - name: Aufraeumen
-        if: always() && env.MS1_TAG != '' && env.MS2_TAG != ''
-        run: |
-          for app in ms1 ms2; do
-            keep=$([ "$app" = ms1 ] && echo "$MS1_TAG" || echo "$MS2_TAG")
-            docker images "$app" --format '{{.Tag}}' | grep -vx "$keep" | xargs -r -I{} docker rmi "$app:{}" || true
-          done
-          docker image prune -f
-          docker builder prune -f --filter until=72h
+      - run: docker image prune -af
