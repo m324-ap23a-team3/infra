@@ -34,7 +34,7 @@ services:
       - ms1-db-daten:/var/lib/mysql
 
   ms1:
-    image: ghcr.io/m324-ap23a-team3/ms1:2312f4ae02c860849cd1f798e9078ff30a75c8eb
+    image: ghcr.io/m324-ap23a-team3/ms1:v1.0.0
     restart: unless-stopped
     depends_on:
       ms1-db:
