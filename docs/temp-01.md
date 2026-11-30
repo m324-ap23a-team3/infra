@@ -8,7 +8,7 @@ Testumgebung für [infra#4](https://github.com/m324-ap23a-team3/infra/issues/4) 
 | System | Alpine Linux 3.24 (Cloud-Image, ~150 MB), nur Docker, Gast-Agent und 2 GB Swap |
 | Ressourcen | 1 GB RAM, 2 vCPU, 16 GB Disk, DHCP auf `vmbr0` |
 | Runner | Container `github-runner` ([myoung34/github-runner](https://github.com/myoung34/docker-github-actions-runner)), Repo-Runner von `infra`, Label `temp-01` |
-| Dienste | MS1 auf Port `8081`, MS2 auf Port `8082`, je eine MariaDB (nur intern) |
+| Dienste | nginx auf Port `80`: `/ms1/...` → MS1, `/ms2/...` → MS2, öffentlich unter https://m324.opten.beer (Cloudflare Tunnel `opten-s03`, Repo OPTEN/opten-Proxmox). Je eine MariaDB, nur intern |
 
 ## Ablauf
 
