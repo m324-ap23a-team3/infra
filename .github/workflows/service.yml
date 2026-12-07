@@ -1,8 +1,9 @@
 name: Service
 
-# Template für ms1 und ms2 (Aufruf: siehe docs/release.md).
-# Pull Request: Tests. Push auf main: Tests, Release vX.Y.Z, Image ghcr.io/<repo>:vX.Y.Z,
+# Template für ms1 und ms2 (Aufruf: siehe docs/temp-01.md).
+# Pull Request: Tests. Push auf main: Tests, Release vX.Y.Z, Image ghcr.io/<repo>:X.Y.Z und :sha-<kurz>,
 # danach PR mit dem neuen Tag in infra (Workflow release-pr.yml).
+# Versionsregeln: team/docs/Branching_Versionierung.md (D2)
 on:
   workflow_call:
     secrets:
@@ -28,26 +29,45 @@ jobs:
     permissions:
       contents: write
       packages: write
+      pull-requests: read
     env:
       GH_TOKEN: ${{ github.token }}
       IMAGE: ghcr.io/${{ github.repository }}
     steps:
       - uses: actions/checkout@v5
-      # Patch-Version hochzählen: v1.0.4 -> v1.0.5. Minor/Major: Release mit höherer Version von Hand anlegen.
+        with:
+          fetch-depth: 0
+      # Stufe aus dem Label des gemergten PR: major, minor, sonst Patch.
+      # Ohne Änderung an src/ oder Dockerfile seit dem letzten Release gibt es keine neue Version.
       - name: Version
+        id: v
         run: |
           last=$(gh release list -L 1 --json tagName -q '.[0].tagName')
-          IFS=. read -r major minor patch <<< "${last:-v1.0.-1}"
-          echo "VERSION=$major.$minor.$((patch + 1))" >> "$GITHUB_ENV"
+          if [ -n "$last" ] && git diff --quiet "$last" HEAD -- src Dockerfile; then
+            echo "::notice::Keine Änderung an src/ oder Dockerfile seit $last, kein Release"; exit 0
+          fi
+          labels=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" -q '[.[].labels[].name] | join(" ")')
+          IFS=. read -r major minor patch <<< "${last:-v0.0.0}"
+          major=${major#v}
+          case " $labels " in
+            *" major "*) major=$((major + 1)); minor=0; patch=0 ;;
+            *" minor "*) minor=$((minor + 1)); patch=0 ;;
+            *) patch=$((patch + 1)) ;;
+          esac
+          echo "version=$major.$minor.$patch" >> "$GITHUB_OUTPUT"
       - name: Image
+        if: steps.v.outputs.version
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          docker build -t "$IMAGE:$VERSION" .
-          docker push "$IMAGE:$VERSION"
-      - run: gh release create "$VERSION" --target "$GITHUB_SHA" --generate-notes
+          docker build -t "$IMAGE:$VERSION" -t "$IMAGE:sha-${GITHUB_SHA::7}" .
+          docker push --all-tags "$IMAGE"
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --generate-notes --notes "Image: \`$IMAGE:$VERSION\`"
       - name: PR in infra
+        if: steps.v.outputs.version
         env:
           GH_TOKEN: ${{ secrets.INFRA_DISPATCH_TOKEN }}
         run: |
           gh api repos/${{ github.repository_owner }}/infra/dispatches -f event_type=release \
-            -f "client_payload[app]=${{ github.event.repository.name }}" -f "client_payload[version]=$VERSION"
+            -f "client_payload[app]=${{ github.event.repository.name }}" -f "client_payload[version]=${{ steps.v.outputs.version }}"

@@ -14,7 +14,7 @@ Testumgebung für [infra#4](https://github.com/m324-ap23a-team3/infra/issues/4) 
 
 ```mermaid
 flowchart LR
-    M[Push auf main<br/>ms1 oder ms2] --> T[Template service.yml<br/>Test, Release vX.Y.Z,<br/>Image ghcr.io]
+    M[Push auf main<br/>ms1 oder ms2] --> T[Template service.yml<br/>Test, Release vX.Y.Z,<br/>Image ghcr.io X.Y.Z]
     T -->|repository_dispatch| P[release-pr.yml<br/>PR in infra mit neuem Tag]
     P -->|Merge| D[deploy-temp-01.yml<br/>auf Runner temp-01]
     D --> S[Smoke Test /health]
@@ -22,13 +22,13 @@ flowchart LR
 
 | Datei | Aufgabe |
 |---|---|
-| [`.github/workflows/service.yml`](../.github/workflows/service.yml) | Template für ms1 und ms2: Tests bei jedem PR. Bei Push auf `main` zusätzlich Release (Patch +1, erste Version `v1.0.0`), Image `ghcr.io/m324-ap23a-team3/<app>:vX.Y.Z`, Dispatch an infra |
+| [`.github/workflows/service.yml`](../.github/workflows/service.yml) | Template für ms1 und ms2: Tests bei jedem PR. Bei Push auf `main` zusätzlich Release `vX.Y.Z` (nur bei Änderung an `src/` oder `Dockerfile`), Image `ghcr.io/m324-ap23a-team3/<app>:X.Y.Z` und `:sha-<kurz>`, Dispatch an infra |
 | [`.github/workflows/release-pr.yml`](../.github/workflows/release-pr.yml) | Setzt den neuen Tag in der Compose-Datei, ein PR pro App (Branch `release/<app>`, wird bei weiteren Releases aktualisiert) |
 | [`.github/workflows/deploy-temp-01.yml`](../.github/workflows/deploy-temp-01.yml) | Bei Push auf `main` (Merge eines Release-PR) oder von Hand: `docker compose up`, Smoke Test |
 | [`deploy/temp-01/compose.yml`](../deploy/temp-01/compose.yml) | Fixe Image-Tags, die auf temp-01 laufen |
 
 - Aufruf in ms1 und ms2 (`.github/workflows/ci.yml`): `uses: m324-ap23a-team3/infra/.github/workflows/service.yml@main`, Pflicht-Check im Branch-Schutz heisst dadurch `ci / test`.
-- Minor- oder Major-Version: Release mit höherer Version (z. B. `v1.1.0`) von Hand in ms1/ms2 anlegen, danach zählt der Template-Workflow von dort weiter.
+- Version nach [D2](https://github.com/m324-ap23a-team3/team/blob/main/docs/Branching_Versionierung.md): Label `major` oder `minor` am PR in ms1/ms2 bestimmt die Stufe, ohne Label Patch. Git-Tag mit `v` (`v1.2.0`), Image-Tag ohne (`ms1:1.2.0`).
 - Rollback: Release-PR reverten, der Merge deployt den alten Tag.
 - Die Pakete `ms1` und `ms2` auf ghcr.io sind public, der Runner zieht ohne Login.
 - Kein `pull_request`-Trigger auf dem Self-hosted Runner: Das Repo ist public, Code aus Forks darf dort nie laufen.
