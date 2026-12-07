@@ -24,4 +24,4 @@ Images aus den Release-Pipelines (Template [`service.yml`](.github/workflows/ser
 | [`vm/aws-01/`](vm/aws-01/) | EC2-Instanz einrichten: `setup.sh` (k3s) |
 | [`deploy/aws-01/`](deploy/aws-01/) | Kubernetes-Manifeste (Kustomize) für MS1, MS2, die DBs und den Ingress |
 | [`deploy/temp-01/`](deploy/temp-01/) | Docker Compose für MS1, MS2 und die DBs |
-| [`.github/workflows/`](.github/workflows/) | `service.yml` (Template für ms1/ms2), `release-pr.yml` (PR bei neuem Release), `deploy-temp-01.yml` (Deploy auf dem Runner `temp-01`), `deploy-aws-01.yml` (Deploy auf k3s `aws-01` per SSH) |
+| [`.github/workflows/`](.github/workflows/) | `service.yml` (Template für ms1/ms2), `release-pr.yml` (PR bei neuem Release), `deploy-temp-01.yml` (Deploy auf dem Runner `temp-01`), `deploy-aws-01.yml` (Deploy auf k3s `aws-01` per SSH), `branch-aufraeumen.yml` (löscht gemergte Branches) |
