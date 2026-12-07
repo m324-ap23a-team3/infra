@@ -30,6 +30,7 @@ flowchart LR
 | [`vm/aws-01/setup.sh`](../vm/aws-01/setup.sh) | Installiert k3s auf der Instanz |
 
 - **Rollout:** Rolling Update mit `maxUnavailable: 0`. Der neue Pod muss `/health` bestehen, bevor der alte stoppt.
+- **Probes:** Readiness auf `/health` (prüft auch die Datenbank), Liveness auf `/health/live` (nur der Prozess). Fällt die DB aus, nimmt Kubernetes den Pod aus dem Verkehr, startet ihn aber nicht neu.
 - **Rollback:** Release-PR reverten (deployt den alten Tag), oder sofort auf der Instanz: `kubectl -n m324 rollout undo deployment/ms1`.
 - **MS2 → MS1:** `Ms1__BasisUrl=http://ms1:8080` (Service-Name im Cluster).
 - Die Pakete auf ghcr.io sind public, k3s zieht ohne Login.
