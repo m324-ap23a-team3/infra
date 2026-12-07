@@ -18,6 +18,8 @@ Images aus den Release-Pipelines (Template [`service.yml`](.github/workflows/ser
 | `temp-01` | Alpine-VM auf Proxmox mit Self-hosted Runner, startet die Releases von ms1/ms2 mit Docker Compose | [docs/temp-01.md](docs/temp-01.md) |
 | `aws-01` | k3s (Kubernetes, ein Node) auf EC2 im AWS Learner Lab, startet dieselben Releases per `kubectl apply` | [docs/aws-01.md](docs/aws-01.md) |
 
+Zurück auf eine frühere Version: [docs/rollback.md](docs/rollback.md).
+
 | Ordner | Inhalt |
 |---|---|
 | [`vm/temp-01/`](vm/temp-01/) | VM erstellen: `create-vm.sh` (Proxmox-Node) und Cloud-init `user-data.yaml` |

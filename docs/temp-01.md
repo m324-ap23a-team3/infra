@@ -29,7 +29,7 @@ flowchart LR
 
 - Aufruf in ms1 und ms2 (`.github/workflows/ci.yml`): `uses: m324-ap23a-team3/infra/.github/workflows/service.yml@main`, Pflicht-Check im Branch-Schutz heisst dadurch `ci / test`.
 - Version nach [D2](https://github.com/m324-ap23a-team3/team/blob/main/docs/Branching_Versionierung.md): Label `major` oder `minor` am PR in ms1/ms2 bestimmt die Stufe, ohne Label Patch. Git-Tag mit `v` (`v1.2.0`), Image-Tag ohne (`ms1:1.2.0`).
-- Rollback: Release-PR reverten, der Merge deployt den alten Tag.
+- Rollback: Workflow «Release-PR» von Hand mit der früheren Version starten oder den Release-PR reverten, der Merge deployt den alten Tag. Runbook: [rollback.md](rollback.md).
 - Die Pakete `ms1` und `ms2` auf ghcr.io sind public, der Runner zieht ohne Login.
 - Kein `pull_request`-Trigger auf dem Self-hosted Runner: Das Repo ist public, Code aus Forks darf dort nie laufen.
 
