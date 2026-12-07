@@ -1,0 +1,40 @@
+name: Branch aufräumen
+
+# Löscht den Branch eines Pull Requests, sobald er gemergt ist (team#50).
+# Nicht bei geschlossenen, nicht gemergten Pull Requests, nicht bei Forks und nie den Standard-Branch.
+# Als Workflow, weil die Repo-Einstellung «Automatically delete head branches» nur ein Admin setzen kann.
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: write # Branch löschen
+  pull-requests: read # prüfen, ob ein anderer offener PR denselben Branch verwendet
+
+jobs:
+  loeschen:
+    if: >-
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref != github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # Über env statt direkt im Skript, damit ein Branch-Name nie als Shell-Code ausgeführt wird
+      BRANCH: ${{ github.event.pull_request.head.ref }}
+    steps:
+      - name: Branch löschen
+        run: |
+          offen=$(gh pr list -R "$GITHUB_REPOSITORY" --head "$BRANCH" --state open --json number -q 'length')
+          if [ "$offen" != "0" ]; then
+            echo "::notice::$BRANCH wird noch von einem offenen Pull Request verwendet, bleibt bestehen"
+            exit 0
+          fi
+          if gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH" 2>fehler.txt; then
+            echo "::notice::Branch $BRANCH gelöscht"
+          elif grep -q "Reference does not exist" fehler.txt; then
+            echo "::notice::Branch $BRANCH war schon gelöscht"
+          else
+            cat fehler.txt
+            exit 1
+          fi
