@@ -49,8 +49,10 @@ spec:
             httpGet: { path: /health, port: 8080 }
             periodSeconds: 5
             failureThreshold: 3
+          # Liveness ohne Datenbank (/health/live): Bei einem DB-Ausfall soll Kubernetes den Pod nicht neu
+          # starten, das behebt den Ausfall nicht. Die Readiness oben prüft die DB mit und nimmt ihn aus dem Verkehr.
           livenessProbe:
-            httpGet: { path: /health, port: 8080 }
+            httpGet: { path: /health/live, port: 8080 }
             initialDelaySeconds: 30
             periodSeconds: 10
             failureThreshold: 6
