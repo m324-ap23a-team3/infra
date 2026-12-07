@@ -25,7 +25,7 @@ flowchart LR
 | Datei | Aufgabe |
 |---|---|
 | [`deploy/aws-01/`](../deploy/aws-01/) | Kustomize: Namespace, MariaDB-StatefulSets mit Volume, Deployments und Services für MS1/MS2, Ingress |
-| [`.github/workflows/deploy-aws-01.yml`](../.github/workflows/deploy-aws-01.yml) | Bei Push auf `main` (Änderung in `deploy/aws-01`) oder von Hand: Manifeste und DB-Secrets anwenden, Rollout abwarten, Smoke Test |
+| [`.github/workflows/deploy-aws-01.yml`](../.github/workflows/deploy-aws-01.yml) | Bei Push auf `main` (Änderung in `deploy/aws-01`) oder von Hand: Manifeste und DB-Secrets anwenden, Rollout abwarten, Smoke Test, Log-Auszug von MS1 und MS2 in der Zusammenfassung des Laufs |
 | [`.github/workflows/release-pr.yml`](../.github/workflows/release-pr.yml) | Setzt den neuen Tag in beiden Umgebungen |
 | [`vm/aws-01/setup.sh`](../vm/aws-01/setup.sh) | Installiert k3s auf der Instanz |
 

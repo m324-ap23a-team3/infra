@@ -24,7 +24,7 @@ flowchart LR
 |---|---|
 | [`.github/workflows/service.yml`](../.github/workflows/service.yml) | Template für ms1 und ms2: Tests bei jedem PR. Bei Push auf `main` zusätzlich Release `vX.Y.Z` (nur bei Änderung an `src/` oder `Dockerfile`), Image `ghcr.io/m324-ap23a-team3/<app>:X.Y.Z` und `:sha-<kurz>`, Dispatch an infra |
 | [`.github/workflows/release-pr.yml`](../.github/workflows/release-pr.yml) | Setzt den neuen Tag in der Compose-Datei, ein PR pro App (Branch `release/<app>`, wird bei weiteren Releases aktualisiert) |
-| [`.github/workflows/deploy-temp-01.yml`](../.github/workflows/deploy-temp-01.yml) | Bei Push auf `main` (Merge eines Release-PR) oder von Hand: `docker compose up`, Smoke Test |
+| [`.github/workflows/deploy-temp-01.yml`](../.github/workflows/deploy-temp-01.yml) | Bei Push auf `main` (Merge eines Release-PR) oder von Hand: `docker compose up`, Smoke Test, Log-Auszug von MS1 und MS2 in der Zusammenfassung des Laufs |
 | [`deploy/temp-01/compose.yml`](../deploy/temp-01/compose.yml) | Fixe Image-Tags, die auf temp-01 laufen |
 
 - Aufruf in ms1 und ms2 (`.github/workflows/ci.yml`): `uses: m324-ap23a-team3/infra/.github/workflows/service.yml@main`, Pflicht-Check im Branch-Schutz heisst dadurch `ci / test`.

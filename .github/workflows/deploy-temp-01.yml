@@ -32,4 +32,21 @@ jobs:
           for app in ms1 ms2; do
             curl -fsS --retry 30 --retry-delay 2 --retry-all-errors "http://$host/$app/health" && echo
           done
+      # Log-Auszug als Nachweis nach jedem Deployment (team#34): im Log und in der Zusammenfassung des Laufs.
+      # Läuft auch nach einem fehlgeschlagenen Schritt, dann zeigt er, warum.
+      - name: Log-Auszug
+        if: ${{ !cancelled() }}
+        run: |
+          {
+            echo "## Log-Auszug temp-01"
+            echo '```'
+            docker compose ps 2>&1
+            echo '```'
+            for app in ms1 ms2; do
+              echo "### $app"
+              echo '```'
+              docker compose logs --no-color --no-log-prefix --tail 40 "$app" 2>&1
+              echo '```'
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - run: docker image prune -af
