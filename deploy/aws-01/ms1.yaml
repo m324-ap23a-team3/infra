@@ -29,7 +29,7 @@ spec:
     spec:
       containers:
         - name: ms1
-          image: ghcr.io/m324-ap23a-team3/ms1:v1.0.0
+          image: ghcr.io/m324-ap23a-team3/ms1:1.1.0
           env:
             - name: DB_PASSWORT
               valueFrom:
