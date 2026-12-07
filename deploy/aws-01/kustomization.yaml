@@ -1,0 +1,14 @@
+# Deployment auf aws-01 (k3s auf EC2 im AWS Learner Lab): MS1, MS2, je eine MariaDB, Ingress.
+# Wird vom Workflow .github/workflows/deploy-aws-01.yml angewendet. Die Image-Tags in ms1.yaml und
+# ms2.yaml setzt der Workflow release-pr.yml nach jedem Release (wie bei temp-01).
+# Die DB-Passwörter kommen als Secrets ms1-db und ms2-db aus dem Workflow, nicht aus dem Repo.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: m324
+resources:
+  - namespace.yaml
+  - ms1-db.yaml
+  - ms1.yaml
+  - ms2-db.yaml
+  - ms2.yaml
+  - ingress.yaml

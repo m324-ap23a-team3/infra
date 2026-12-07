@@ -1,0 +1,73 @@
+name: Deploy aws-01
+
+# Wendet die Kubernetes-Manifeste aus deploy/aws-01 auf k3s der EC2-Instanz aws-01 an (AWS Learner Lab).
+# Läuft auf einem GitHub-Runner und verbindet sich per SSH (Deploy-Key nur für diesen Workflow).
+# Kein pull_request-Trigger: Code aus PRs bekommt keinen Zugriff auf die Secrets und die Instanz.
+on:
+  push:
+    branches: [main]
+    paths: [deploy/aws-01/**, .github/workflows/deploy-aws-01.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: deploy-aws-01
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      HOST: ${{ vars.AWS01_HOST }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: SSH einrichten
+        env:
+          SSH_KEY: ${{ secrets.AWS01_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.AWS01_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519
+          ssh -o BatchMode=yes "ubuntu@$HOST" 'kubectl version | head -2'
+
+      # Manifeste und DB-Secrets in einem Durchgang. Die Passwörter stehen nur in den GitHub-Secrets
+      # und im Cluster (Secret ms1-db/ms2-db), nie im Repo oder im Log.
+      - name: Manifeste anwenden
+        env:
+          MS1_DB_PASSWORT: ${{ secrets.AWS01_MS1_DB_PASSWORT }}
+          MS1_DB_ROOT_PASSWORT: ${{ secrets.AWS01_MS1_DB_ROOT_PASSWORT }}
+          MS2_DB_PASSWORT: ${{ secrets.AWS01_MS2_DB_PASSWORT }}
+          MS2_DB_ROOT_PASSWORT: ${{ secrets.AWS01_MS2_DB_ROOT_PASSWORT }}
+        run: |
+          secret() {
+            echo ---
+            kubectl create secret generic "$1" -n m324 --dry-run=client -o yaml \
+              --from-literal=passwort="$2" --from-literal=root-passwort="$3"
+          }
+          {
+            kubectl kustomize deploy/aws-01
+            secret ms1-db "$MS1_DB_PASSWORT" "$MS1_DB_ROOT_PASSWORT"
+            secret ms2-db "$MS2_DB_PASSWORT" "$MS2_DB_ROOT_PASSWORT"
+          } | ssh "ubuntu@$HOST" 'kubectl apply -f -'
+
+      - name: Rollout abwarten
+        run: |
+          ssh "ubuntu@$HOST" 'set -e
+            for r in statefulset/ms1-db statefulset/ms2-db deployment/ms1 deployment/ms2; do
+              kubectl -n m324 rollout status "$r" --timeout=300s
+            done
+            kubectl -n m324 get pods -o wide'
+
+      - name: Smoke Test
+        run: |
+          ssh "ubuntu@$HOST" 'for app in ms1 ms2; do
+            curl -fsS --retry 30 --retry-delay 2 --retry-all-errors "http://localhost/$app/health" && echo || exit 1
+          done'
+
+      - name: Diagnose
+        if: failure()
+        run: |
+          ssh "ubuntu@$HOST" 'kubectl -n m324 get pods -o wide; kubectl -n m324 get events --sort-by=.lastTimestamp | tail -30' || true

@@ -1,0 +1,56 @@
+# MS1: Deployment mit Rolling Update (neuer Pod muss /health bestehen, bevor der alte stoppt).
+# Der Tag wird von release-pr.yml gesetzt, nie latest.
+apiVersion: v1
+kind: Service
+metadata:
+  name: ms1
+spec:
+  selector:
+    app: ms1
+  ports:
+    - port: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ms1
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  selector:
+    matchLabels:
+      app: ms1
+  template:
+    metadata:
+      labels:
+        app: ms1
+    spec:
+      containers:
+        - name: ms1
+          image: ghcr.io/m324-ap23a-team3/ms1:v1.0.0
+          env:
+            - name: DB_PASSWORT
+              valueFrom:
+                secretKeyRef: { name: ms1-db, key: passwort }
+            - name: ConnectionStrings__Ms1Db
+              value: Server=ms1-db;Port=3306;Database=ms1;User=ms1;Password=$(DB_PASSWORT)
+            - name: Datenbank__MigrationBeimStart
+              value: "true"
+            - name: DOTNET_gcServer
+              value: "0"
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet: { path: /health, port: 8080 }
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /health, port: 8080 }
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            failureThreshold: 6
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 384Mi }

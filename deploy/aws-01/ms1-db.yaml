@@ -1,0 +1,74 @@
+# MariaDB für MS1: StatefulSet mit eigenem Volume (k3s local-path), nur im Cluster erreichbar.
+apiVersion: v1
+kind: Service
+metadata:
+  name: ms1-db
+spec:
+  clusterIP: None
+  selector:
+    app: ms1-db
+  ports:
+    - port: 3306
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: ms1-db
+spec:
+  serviceName: ms1-db
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ms1-db
+  template:
+    metadata:
+      labels:
+        app: ms1-db
+    spec:
+      # Ubuntu 26.04: Das AppArmor-Profil cri-containerd.apparmor.d verbietet Signale innerhalb des
+      # Containers (dmesg: apparmor="DENIED" operation="signal"). MariaDB haengt dann beim Start.
+      # Darum laeuft nur die DB ohne AppArmor, dafuer direkt als Benutzer mysql (999) statt root.
+      securityContext:
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        appArmorProfile:
+          type: Unconfined
+      containers:
+        - name: mariadb
+          image: mariadb:11.4
+          args:
+            - --innodb-buffer-pool-size=64M
+            - --performance-schema=OFF
+            - --max-connections=30
+          env:
+            - name: MARIADB_DATABASE
+              value: ms1
+            - name: MARIADB_USER
+              value: ms1
+            - name: MARIADB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: ms1-db, key: passwort }
+            - name: MARIADB_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: ms1-db, key: root-passwort }
+          ports:
+            - containerPort: 3306
+          readinessProbe:
+            exec:
+              command: ["healthcheck.sh", "--connect", "--innodb_initialized"]
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 384Mi }
+          volumeMounts:
+            - name: daten
+              mountPath: /var/lib/mysql
+  volumeClaimTemplates:
+    - metadata:
+        name: daten
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 2Gi
