@@ -8,8 +8,8 @@ Wo die Deployment-Konfiguration für das Gesamtsystem endgültig liegt (hier ode
 
 Images aus den Release-Pipelines (Template [`service.yml`](.github/workflows/service.yml)):
 
-- `ghcr.io/m324-ap23a-team3/ms1:vX.Y.Z` (Release-Tag)
-- `ghcr.io/m324-ap23a-team3/ms2:vX.Y.Z` (Release-Tag)
+- `ghcr.io/m324-ap23a-team3/ms1:X.Y.Z` (Release `vX.Y.Z`) und `:sha-<kurz>`
+- `ghcr.io/m324-ap23a-team3/ms2:X.Y.Z` (Release `vX.Y.Z`) und `:sha-<kurz>`
 
 ## Umgebungen
 
