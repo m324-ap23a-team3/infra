@@ -21,11 +21,11 @@ jobs:
     env:
       TESTERGEBNISSE: ${{ github.workspace }}/TestResults
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
@@ -43,14 +43,14 @@ jobs:
         run: bash integrationstest.sh -c Release --logger "trx;LogFileName=integration.trx" --results-directory "$TESTERGEBNISSE"
       - name: Testreport .NET
         if: ${{ !cancelled() && hashFiles('TestResults/*.trx') != '' }}
-        uses: dorny/test-reporter@v2
+        uses: dorny/test-reporter@v3
         with:
           name: Tests .NET
           path: TestResults/*.trx
           reporter: dotnet-trx
       - name: Testreport Newman
         if: ${{ !cancelled() && hashFiles('TestResults/newman-*.xml') != '' }}
-        uses: dorny/test-reporter@v2
+        uses: dorny/test-reporter@v3
         with:
           name: Tests Newman
           path: TestResults/newman-*.xml
@@ -78,7 +78,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       IMAGE: ghcr.io/${{ github.repository }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       # Stufe aus dem Label des gemergten PR: major, minor, sonst Patch.
