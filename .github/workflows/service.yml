@@ -1,7 +1,8 @@
 name: Service
 
-# Template für ms1 und ms2 (Aufruf: siehe docs/temp-01.md).
-# Pull Request: Tests. Push auf main: Tests, Release vX.Y.Z, Image ghcr.io/<repo>:X.Y.Z und :sha-<kurz>,
+# Template für ms1 und ms2 (Aufruf und Aufbau: team/docs/CI.md).
+# Job test (bei jedem PR und auf main): Lint, Build, Unit Tests mit Coverage, Integrations- und Systemtests
+# mit Newman, Testreport. Job release (nur main): Release vX.Y.Z, Image ghcr.io/<repo>:X.Y.Z und :sha-<kurz>,
 # danach PR mit dem neuen Tag in infra (Workflow release-pr.yml).
 # Versionsregeln: team/docs/Branching_Versionierung.md (D2)
 on:
@@ -11,16 +12,59 @@ on:
         required: false
 
 jobs:
+  # Ein Job mit klar getrennten Schritten: Der Pflicht-Check "ci / test" deckt so alle Teststufen ab.
   test:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      checks: write # Testreport als Check
+    env:
+      TESTERGEBNISSE: ${{ github.workspace }}/TestResults
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
-      - run: dotnet test -c Release
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - name: Lint
+        run: dotnet format --verify-no-changes
+      - name: Build
+        run: dotnet build -c Release
+      - name: Unit Tests
+        run: >-
+          dotnet test -c Release --no-build --results-directory "$TESTERGEBNISSE"
+          --logger "trx;LogFileName=unit.trx" --collect "XPlat Code Coverage"
+      - name: Integrations- und Systemtests (DB, Newman)
+        if: hashFiles('integrationstest.sh') != ''
+        run: bash integrationstest.sh -c Release --logger "trx;LogFileName=integration.trx" --results-directory "$TESTERGEBNISSE"
+      - name: Testreport .NET
+        if: ${{ !cancelled() && hashFiles('TestResults/*.trx') != '' }}
+        uses: dorny/test-reporter@v2
+        with:
+          name: Tests .NET
+          path: TestResults/*.trx
+          reporter: dotnet-trx
+      - name: Testreport Newman
+        if: ${{ !cancelled() && hashFiles('TestResults/newman-*.xml') != '' }}
+        uses: dorny/test-reporter@v2
+        with:
+          name: Tests Newman
+          path: TestResults/newman-*.xml
+          reporter: java-junit
+      - name: Coverage
+        if: ${{ !cancelled() && hashFiles('TestResults/**/coverage.cobertura.xml') != '' }}
+        uses: danielpalme/ReportGenerator-GitHub-Action@5
+        with:
+          reports: TestResults/**/coverage.cobertura.xml
+          targetdir: coverage
+          reporttypes: MarkdownSummaryGithub
+      - name: Coverage in die Zusammenfassung
+        if: ${{ !cancelled() && hashFiles('coverage/SummaryGithub.md') != '' }}
+        run: cat coverage/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
 
   release:
     needs: test
