@@ -3,9 +3,21 @@ name: Release-PR
 # Ausgelöst vom Template service.yml nach einem Release von ms1 oder ms2.
 # Setzt den neuen Tag in deploy/temp-01/compose.yml und deploy/aws-01/<app>.yaml und öffnet einen PR
 # (oder aktualisiert ihn). Der Merge deployt auf beide Umgebungen.
+# Von Hand (Run workflow) für einen Rollback auf eine frühere Version: docs/rollback.md
 on:
   repository_dispatch:
     types: [release]
+  workflow_dispatch:
+    inputs:
+      app:
+        description: Service
+        required: true
+        type: choice
+        options: [ms1, ms2]
+      version:
+        description: Version ohne v, z. B. 1.2.0
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -16,8 +28,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      APP: ${{ github.event.client_payload.app }}
-      VERSION: ${{ github.event.client_payload.version }}
+      # Aus dem Release von ms1/ms2 (repository_dispatch) oder aus der Eingabe von Hand
+      APP: ${{ inputs.app || github.event.client_payload.app }}
+      VERSION: ${{ inputs.version || github.event.client_payload.version }}
     steps:
       - uses: actions/checkout@v5
       - run: |
