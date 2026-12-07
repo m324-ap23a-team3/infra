@@ -62,6 +62,8 @@ services:
     environment:
       <<: *api-env
       ConnectionStrings__Ms2Db: Server=ms2-db;Port=3306;Database=ms2;User=ms2;Password=${MS2_DB_PASSWORT}
+      # MS2 prüft den Mitarbeiter eines Tickets über MS1 im Compose-Netz (GET /api/mitarbeiter)
+      Ms1__BasisUrl: http://ms1:8080
 
   # Einziger Eingang auf Port 80 (Tunnel https://m324.opten.beer): /ms1/... -> MS1, /ms2/... -> MS2
   # Der Docker-DNS (resolver) wird bei jeder Anfrage gefragt, damit ein neu gestarteter Dienst gefunden wird.
