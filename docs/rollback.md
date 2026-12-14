@@ -14,6 +14,31 @@ Welche Version läuft, steht im Repo: der Image-Tag in `deploy/temp-01/compose.y
 | B: Release-PR reverten | wenn nur der letzte Release zurück soll | gleich |
 | C: `kubectl rollout undo` auf aws-01 | Notfall, wenn kein Review abgewartet werden kann | Sekunden, nur aws-01 |
 
+## Automatisch: Smoke Test bricht das Deployment ab
+
+Nach jedem Deployment läuft [`deploy/smoke-test.sh`](../deploy/smoke-test.sh) ([infra#6](https://github.com/m324-ap23a-team3/infra/issues/6)). Die Prüfungen stammen aus den Abnahmekriterien:
+
+| Prüfung | Abnahmekriterium | Erwartet |
+|---|---|---|
+| `GET /ms1/health`, `GET /ms2/health` | Dienste und DB erreichbar | `200`, `"ok"` |
+| `POST /ms1/api/mitarbeiter` gültig | US1 (ms1#4) | `201` mit ID |
+| `POST /ms1/api/mitarbeiter` mit Skilllevel 6 | US1 | `400` mit Meldung bei `skilllevel` |
+| `GET /ms1/api/mitarbeiter` | US2 (ms1#6) | `200`, Liste enthält den neuen Mitarbeiter |
+| `POST /ms2/api/tickets` mit diesem Mitarbeiter | US3 (ms2#4), echter Aufruf MS2 → MS1 | `201` mit `mitarbeiterId` |
+| `POST /ms2/api/tickets` mit unbekanntem Mitarbeiter | US3 | `400` mit Meldung bei `mitarbeiterId` |
+| `POST /ms2/api/tickets` mit unbekanntem Status | US3 | `400` mit Meldung bei `status` |
+
+Schlägt eine Prüfung (oder auf aws-01 schon der Rollout) fehl, setzt der Schritt «Rollback» die Umgebung auf den Stand vor dem Deployment zurück und prüft ihn erneut. Der Lauf bleibt rot.
+
+| Umgebung | Was zurückgesetzt wird |
+|---|---|
+| temp-01 | Die Images, die vor dem Deployment liefen (Compose-Override mit den alten Tags) |
+| aws-01 | Nur die Deployments, deren Revision sich geändert hat (`kubectl rollout undo --to-revision`) |
+
+Danach stimmt die Umgebung nicht mehr mit dem Repo überein: Fehler beheben oder den Tag mit Weg A zurücksetzen, sonst deployt der nächste Lauf wieder die fehlerhafte Version. Beim ersten Deployment gibt es keinen Stand von vorher, dann nur eine Warnung.
+
+Jeder Lauf legt einen Mitarbeiter «Deploy Smoke Test» und ein Ticket «Smoke Test» an. Lokal oder gegen eine Umgebung: `./deploy/smoke-test.sh https://m324.opten.beer`.
+
 ## Weg A: Workflow «Release-PR» von Hand
 
 1. Version wählen: Releases von [ms1](https://github.com/m324-ap23a-team3/ms1/releases) oder [ms2](https://github.com/m324-ap23a-team3/ms2/releases). Einschränkungen unten beachten.

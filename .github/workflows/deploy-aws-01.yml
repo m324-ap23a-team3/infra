@@ -33,9 +33,20 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
           ssh -o BatchMode=yes "ubuntu@$HOST" 'kubectl version | head -2'
 
+      # Für den Rollback: Revision der Deployments vor dem Anwenden (leer beim ersten Deployment)
+      - name: Laufende Revision merken
+        id: vorher
+        run: |
+          ssh "ubuntu@$HOST" bash -s <<'EOF' | tee -a "$GITHUB_OUTPUT"
+          for d in ms1 ms2; do
+            echo "$d=$(kubectl -n m324 get deployment "$d" -o jsonpath='{.metadata.annotations.deployment\.kubernetes\.io/revision}' 2>/dev/null)"
+          done
+          EOF
+
       # Manifeste und DB-Secrets in einem Durchgang. Die Passwörter stehen nur in den GitHub-Secrets
       # und im Cluster (Secret ms1-db/ms2-db), nie im Repo oder im Log.
       - name: Manifeste anwenden
+        id: apply
         env:
           MS1_DB_PASSWORT: ${{ secrets.AWS01_MS1_DB_PASSWORT }}
           MS1_DB_ROOT_PASSWORT: ${{ secrets.AWS01_MS1_DB_ROOT_PASSWORT }}
@@ -61,11 +72,37 @@ jobs:
             done
             kubectl -n m324 get pods -o wide'
 
+      # Prüfungen aus den Abnahmekriterien von US1, US2 und US3 (infra#6), siehe deploy/smoke-test.sh.
+      # Das Skript läuft auf der Instanz gegen den Ingress auf Port 80.
       - name: Smoke Test
+        run: ssh "ubuntu@$HOST" 'bash -s -- http://localhost' < deploy/smoke-test.sh
+
+      # Schlägt der Rollout oder der Smoke Test fehl, gehen die geänderten Deployments auf die Revision
+      # von vorher zurück. Der Lauf bleibt rot. DB-Migrationen der neuen Version bleiben bestehen.
+      - name: Rollback
+        if: ${{ failure() && steps.apply.outcome == 'success' }}
+        env:
+          MS1_VORHER: ${{ steps.vorher.outputs.ms1 }}
+          MS2_VORHER: ${{ steps.vorher.outputs.ms2 }}
         run: |
-          ssh "ubuntu@$HOST" 'for app in ms1 ms2; do
-            curl -fsS --retry 30 --retry-delay 2 --retry-all-errors "http://localhost/$app/health" && echo || exit 1
-          done'
+          ssh "ubuntu@$HOST" bash -s -- "$MS1_VORHER" "$MS2_VORHER" <<'EOF'
+          set -e
+          for d in ms1 ms2; do
+            vorher=$1; shift
+            jetzt=$(kubectl -n m324 get deployment "$d" -o jsonpath='{.metadata.annotations.deployment\.kubernetes\.io/revision}')
+            if [ -z "$vorher" ]; then
+              echo "::warning::$d: kein vorheriger Stand (erstes Deployment), kein Rollback"
+            elif [ "$vorher" = "$jetzt" ]; then
+              echo "$d: unverändert (Revision $jetzt)"
+            else
+              echo "$d: Revision $jetzt -> $vorher"
+              kubectl -n m324 rollout undo deployment/"$d" --to-revision="$vorher"
+              kubectl -n m324 rollout status deployment/"$d" --timeout=300s
+            fi
+          done
+          EOF
+          ssh "ubuntu@$HOST" 'bash -s -- http://localhost' < deploy/smoke-test.sh
+          echo "::error::Deployment abgebrochen (Rollback siehe oben)"
 
       # Log-Auszug als Nachweis nach jedem Deployment (team#34): im Log und in der Zusammenfassung des Laufs.
       # Läuft auch nach einem fehlgeschlagenen Schritt, dann zeigt er, warum.

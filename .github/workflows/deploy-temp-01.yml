@@ -25,13 +25,47 @@ jobs:
       MS2_DB_ROOT_PASSWORT: ${{ secrets.MS2_DB_ROOT_PASSWORT }}
     steps:
       - uses: actions/checkout@v5
-      - run: docker compose up -d --pull missing --remove-orphans --wait --wait-timeout 300
+
+      # Für den Rollback: welche Images laufen vor dem Deployment (leer beim ersten Deployment)
+      - name: Laufende Version merken
+        id: vorher
+        run: |
+          for app in ms1 ms2; do
+            c=$(docker compose ps -q "$app" 2>/dev/null || true)
+            image=""
+            [ -n "$c" ] && image=$(docker inspect -f '{{.Config.Image}}' "$c")
+            echo "$app=$image" >> "$GITHUB_OUTPUT"
+            echo "$app vorher: ${image:-keins}"
+          done
+
+      - name: Deployment
+        id: deploy
+        run: docker compose up -d --pull missing --remove-orphans --wait --wait-timeout 300
+
+      # Prüfungen aus den Abnahmekriterien von US1, US2 und US3 (infra#6), siehe deploy/smoke-test.sh
       - name: Smoke Test
         run: |
           host=$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}')
-          for app in ms1 ms2; do
-            curl -fsS --retry 30 --retry-delay 2 --retry-all-errors "http://$host/$app/health" && echo
-          done
+          bash deploy/smoke-test.sh "http://$host"
+
+      # Schlägt das Deployment oder der Smoke Test fehl, laufen wieder die Images von vorher.
+      # Der Lauf bleibt rot. Die DB-Migrationen der neuen Version werden nicht zurückgenommen.
+      - name: Rollback
+        if: ${{ failure() && steps.deploy.outcome != 'skipped' }}
+        env:
+          MS1_VORHER: ${{ steps.vorher.outputs.ms1 }}
+          MS2_VORHER: ${{ steps.vorher.outputs.ms2 }}
+        run: |
+          if [ -z "$MS1_VORHER" ] || [ -z "$MS2_VORHER" ]; then
+            echo "::warning::Kein vorheriger Stand (erstes Deployment), kein Rollback möglich"
+            exit 0
+          fi
+          override="$RUNNER_TEMP/rollback.yml"
+          printf 'services:\n  ms1:\n    image: %s\n  ms2:\n    image: %s\n' "$MS1_VORHER" "$MS2_VORHER" > "$override"
+          docker compose -f "$COMPOSE_FILE" -f "$override" up -d --pull missing --wait --wait-timeout 300
+          host=$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}')
+          bash deploy/smoke-test.sh "http://$host"
+          echo "::error::Deployment abgebrochen, zurück auf $MS1_VORHER und $MS2_VORHER"
       # Log-Auszug als Nachweis nach jedem Deployment (team#34): im Log und in der Zusammenfassung des Laufs.
       # Läuft auch nach einem fehlgeschlagenen Schritt, dann zeigt er, warum.
       - name: Log-Auszug
