@@ -100,6 +100,6 @@ Durchgeführt am 14.12.2026 über Weg A mit ms2 `1.3.0` → `1.2.0` → `1.3.0`,
 Ergebnis:
 
 - **Der Rollback dauerte rund eine Minute** vom Start des Workflows bis zur laufenden alten Version, das Deployment selbst 21 Sekunden. Im Ernstfall kommt die Zeit für das Review dazu.
-- Der Smoke Test hat US1 bis US3 nach beiden Deployments bestanden, die Daten in der DB blieben erhalten (zwischen `1.2.0` und `1.3.0` gibt es keine Migration).
+- Der Smoke Test hat US1 bis US3 nach beiden Deployments bestanden. Zwischen `1.2.0` und `1.3.0` gibt es keine Migration, die DB war vom Rollback nicht betroffen.
 - **Nicht geprüft: aws-01.** Die Instanz war nicht erreichbar (Learner Lab gestoppt), «Deploy aws-01» schlug in beiden Läufen schon beim SSH-Aufbau fehl. Dort wurde nichts verändert. Weg C (`kubectl rollout undo`) ist deshalb ebenfalls ungeprüft.
 - Nicht geprüft ist auch ein Rollback über eine Migration hinweg, weil es noch keine zweite Migration gibt.
