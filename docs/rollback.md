@@ -84,4 +84,22 @@ Danach stimmt der Cluster nicht mehr mit dem Repo überein. **Sofort Weg A nachh
 
 ## Praktische Prüfung
 
-_Folgt: Durchführung mit ms2 `1.3.0` → `1.2.0` → `1.3.0` über Weg A, mit Links auf die Läufe._
+Durchgeführt am 14.12.2026 über Weg A mit ms2 `1.3.0` → `1.2.0` → `1.3.0`, auf temp-01. Die beiden Versionen lassen sich von aussen unterscheiden: `1.3.0` liefert `GET /ms2/openapi/v1.json`, `1.2.0` nicht.
+
+| Schritt | Zeit (UTC) | Nachweis | Ergebnis |
+|---|---|---|---|
+| Ausgangslage | 08:09 | `https://m324.opten.beer/ms2/openapi/v1.json` | `200`, es läuft `1.3.0` |
+| Workflow «Release-PR» mit `ms2`, `1.2.0` | 08:09:16 | [Lauf 49241432097](https://github.com/m324-ap23a-team3/infra/actions/runs/49241432097) | PR [#38](https://github.com/m324-ap23a-team3/infra/pull/38) «ms2 1.2.0 auf temp-01 und aws-01» |
+| Review und Merge | 08:09:51 | [#38](https://github.com/m324-ap23a-team3/infra/pull/38) | setzt nur den Tag in `compose.yml` und `ms2.yaml` |
+| Deployment temp-01 | 08:09:54 bis 08:10:15 | [Lauf 49241526614](https://github.com/m324-ap23a-team3/infra/actions/runs/49241526614) | grün, «ms2 vorher: …:1.3.0», Smoke Test bestanden |
+| Kontrolle | 08:10 | `…/ms2/openapi/v1.json`, `…/ms2/health` | `404` und `200` mit `"datenbank": "ok"`: es läuft `1.2.0` |
+| Zurück nach vorne: Workflow mit `ms2`, `1.3.0` | 08:10:39 | [Lauf 49241650550](https://github.com/m324-ap23a-team3/infra/actions/runs/49241650550), PR [#39](https://github.com/m324-ap23a-team3/infra/pull/39) | gemergt 08:11:07 |
+| Deployment temp-01 | 08:11:10 bis 08:11:29 | [Lauf 49241728641](https://github.com/m324-ap23a-team3/infra/actions/runs/49241728641) | grün, «ms2 vorher: …:1.2.0», Smoke Test bestanden |
+| Kontrolle | 08:11 | `…/ms2/openapi/v1.json` | `200`, es läuft wieder `1.3.0` |
+
+Ergebnis:
+
+- **Der Rollback dauerte rund eine Minute** vom Start des Workflows bis zur laufenden alten Version, das Deployment selbst 21 Sekunden. Im Ernstfall kommt die Zeit für das Review dazu.
+- Der Smoke Test hat US1 bis US3 nach beiden Deployments bestanden, die Daten in der DB blieben erhalten (zwischen `1.2.0` und `1.3.0` gibt es keine Migration).
+- **Nicht geprüft: aws-01.** Die Instanz war nicht erreichbar (Learner Lab gestoppt), «Deploy aws-01» schlug in beiden Läufen schon beim SSH-Aufbau fehl. Dort wurde nichts verändert. Weg C (`kubectl rollout undo`) ist deshalb ebenfalls ungeprüft.
+- Nicht geprüft ist auch ein Rollback über eine Migration hinweg, weil es noch keine zweite Migration gibt.
