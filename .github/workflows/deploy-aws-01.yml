@@ -17,12 +17,17 @@ concurrency: deploy-aws-01
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    # Obergrenze, falls trotz Timeouts etwas hängt (Rollout und Rollback warten je bis 5 min)
+    timeout-minutes: 30
     env:
       HOST: ${{ vars.AWS01_HOST }}
     steps:
       - uses: actions/checkout@v5
 
+      # Ist die Instanz aus (Learner Lab gestoppt), bricht jede Verbindung nach 15 s ab, statt zu hängen.
+      # ServerAlive erkennt eine Verbindung, die während eines Schritts abreisst.
       - name: SSH einrichten
+        id: ssh
         env:
           SSH_KEY: ${{ secrets.AWS01_SSH_KEY }}
           KNOWN_HOSTS: ${{ secrets.AWS01_KNOWN_HOSTS }}
@@ -30,8 +35,13 @@ jobs:
           install -m 700 -d ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-          chmod 600 ~/.ssh/id_ed25519
-          ssh -o BatchMode=yes "ubuntu@$HOST" 'kubectl version | head -2'
+          printf '%s\n' 'Host *' '  BatchMode yes' '  ConnectTimeout 15' \
+            '  ServerAliveInterval 15' '  ServerAliveCountMax 4' > ~/.ssh/config
+          chmod 600 ~/.ssh/id_ed25519 ~/.ssh/config
+          if ! ssh "ubuntu@$HOST" 'kubectl version | head -2'; then
+            echo "::error::aws-01 ($HOST) nicht erreichbar. Läuft das Learner Lab? Ändert sich die IP, AWS01_HOST und AWS01_KNOWN_HOSTS neu setzen (docs/aws-01.md)."
+            exit 1
+          fi
 
       # Für den Rollback: Revision der Deployments vor dem Anwenden (leer beim ersten Deployment)
       - name: Laufende Revision merken
@@ -107,7 +117,7 @@ jobs:
       # Log-Auszug als Nachweis nach jedem Deployment (team#34): im Log und in der Zusammenfassung des Laufs.
       # Läuft auch nach einem fehlgeschlagenen Schritt, dann zeigt er, warum.
       - name: Log-Auszug
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ssh.outcome == 'success' }}
         run: |
           {
             echo "## Log-Auszug aws-01"
@@ -120,6 +130,6 @@ jobs:
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Diagnose
-        if: failure()
+        if: ${{ failure() && steps.ssh.outcome == 'success' }}
         run: |
           ssh "ubuntu@$HOST" 'kubectl -n m324 get pods -o wide; kubectl -n m324 get events --sort-by=.lastTimestamp | tail -30' || true
